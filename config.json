@@ -1,0 +1,8 @@
+{
+  "llm": {
+    "url": "", //Put your local LLM url like http://192.17.24.01:3000/v1
+    "model": "", // Put your model name likr Qwen 3.8
+    "temperature": 0,
+    "enable_thinking": false
+  }
+}

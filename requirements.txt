@@ -1,0 +1,4 @@
+# Pinned to the versions the pipeline is tested with.
+cactus-compute==4.3.1
+pymupdf==2.0
+pillow==13.0.0
