@@ -173,6 +173,7 @@ them after review.
 | Email / phone / report URL | `[EMAIL]` / `[PHONE]` / `[URL]` |
 | TPA (insurer) name | `[TPA]` |
 | Any date | same date shifted by a **fixed per-patient offset** (deterministic, so dates stay consistent across reports). Yearless `dd/mm` dates (e.g. `CEA (14/10)`) are shifted the same way on a fixed reference year, keeping the bare day/month form |
+| Any time of day (e.g. `11:39`, `09:38:27`) | hour, minute and second each shifted by a **fixed per-patient delta** derived from the same offset (every part non-zero, so the whole timestamp changes); times without seconds stay without seconds |
 | Month + year (e.g. `Nov (2021)`) | shifted the same way |
 | Bare month (e.g. `in May`) | `[MONTH]` |
 
@@ -200,10 +201,12 @@ standard library; the LLM layer is optional):
    are cross-checked against the string itself (the document wins over a
    mis-read ISO date) and each shifted date is shielded so the date passes
    below cannot shift it a second time.
-3. **Pass 3 — dates.** Dates in any `dd/mm/yy(yyyy)` form (yearless `dd/mm`
-   included, shifted on a fixed reference year) → month+year →
-   bare months, each shifted by the patient's offset. The offset is derived
-   from a hash of the patient's name, so it's stable across re-runs.
+3. **Pass 3 — dates and times.** Dates in any `dd/mm/yy(yyyy)` form (yearless
+   `dd/mm` included, shifted on a fixed reference year) → month+year →
+   bare months, each shifted by the patient's offset; then times of day
+   (24 h form, `am/pm` times excluded) get their hour, minute and second
+   shifted by a derived per-patient delta. The date offset is derived from
+   a hash of the patient's name, so all of it is stable across re-runs.
 4. **Residual check.** After substitution, every registered entity (and
    every LLM-proposed string) is searched for again in the output; any hit
    is reported instead of written out. With `--llm`, the LLM audit must also

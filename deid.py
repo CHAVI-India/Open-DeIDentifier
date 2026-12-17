@@ -192,6 +192,10 @@ MONTH_BARE_RE = re.compile(
 # dd/mm/yy(yyyy), same separator throughout; rejects "12.11pm"-style times
 DATE_RE = re.compile(
     r"\b(\d{1,2})([/.])(\d{1,2})(?:\2(\d{2,4}))?\b(?!\s*[ap]m)", re.I)
+# a time of day in 24h form: "11:39", "9:08", "11:39:08"; the am/pm guard
+# keeps 12h-clock times out of scope (shifting those would corrupt them)
+TIME_RE = re.compile(r"\b(2[0-3]|[01]?\d):([0-5]\d)(?::([0-5]\d))?\b"
+                     r"(?!\s*[ap]m)", re.I)
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 URL_RE = re.compile(r"https?://\S+")
 PHONE_RE = re.compile(
@@ -785,6 +789,35 @@ def shift_month_year(text, offset, counts):
     return MONTH_YEAR_RE.sub(repl, text)
 
 
+def shift_times(text, offset, counts):
+    """Shift every time-of-day (hour, minute, second) per patient.
+
+    The offset is days; derive a (hours, minutes, seconds) delta from it,
+    each part in its 1..(base-1) range so no part can ever be a no-op
+    and the whole timestamp changes. The hour keeps the original width
+    (zero-padded iff the original hour was two digits); a time written
+    without seconds stays without seconds."""
+    hh, mm, ss = (offset % 23) + 1, (offset % 59) + 1, (offset * 5 % 59) + 1
+    total = hh * 3600 + mm * 60 + ss
+
+    def repl(m):
+        cur = int(m.group(1)) * 3600 + int(m.group(2)) * 60
+        cur += int(m.group(3)) if m.group(3) is not None else 0
+        t = (cur + total) % 86400
+        h, rem = divmod(t, 3600)
+        mn, sec = divmod(rem, 60)
+        out = (f"{h:02d}" if len(m.group(1)) == 2 else str(h)) \
+              + ":" + f"{mn:02d}"
+        if m.group(3) is not None:
+            out += ":" + f"{sec:02d}"
+        return out
+
+    text, n = TIME_RE.subn(repl, text)
+    if n:
+        counts["times shifted"] = counts.get("times shifted", 0) + n
+    return text
+
+
 def name_pass(text, batch, counts):
     for p in batch.patients.values():
         for rx in name_regexes(p["words"]):
@@ -964,6 +997,8 @@ def deid_file(orig, batch, offset, use_llm, llm_call):
     counts["[MONTH]"] = counts.get("[MONTH]", 0) + n
     for sent, repl in pending:     # restore LLM dates after the rule passes
         text = text.replace(sent, repl)
+    # times last, so times inside restored LLM dates are shifted too
+    text = shift_times(text, offset, counts)
     return text, counts, audit_entries, summary, None
 
 
